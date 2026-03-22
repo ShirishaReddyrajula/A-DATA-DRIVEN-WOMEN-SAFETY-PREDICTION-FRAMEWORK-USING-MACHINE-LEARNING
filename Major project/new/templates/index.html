@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Women Safety Prediction</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+<style>
+*{ box-sizing:border-box; font-family:'Inter',sans-serif; }
+body{ margin:0; min-height:100vh; background:linear-gradient(180deg,#f8fafc,#eef2f7);
+      display:flex; align-items:center; justify-content:center; }
+.app{ width:1100px; background:#fff; border-radius:24px; box-shadow:0 40px 80px rgba(0,0,0,0.08); overflow:hidden; }
+.header{ padding:30px 45px; border-bottom:1px solid #e5e7eb; }
+.header h1{ margin:0; font-size:28px; font-weight:700; color:#0f172a; }
+.header p{ margin-top:6px; color:#64748b; font-size:14px; }
+.content{ padding:45px; }
+.section-title{ font-size:18px; font-weight:600; margin-bottom:25px; color:#1e293b; }
+form{ display:grid; grid-template-columns:repeat(3,1fr); gap:22px; }
+.field{ display:flex; flex-direction:column; }
+.field label{ font-size:13px; font-weight:500; color:#334155; margin-bottom:6px; }
+.field input{
+  padding:13px 15px; border-radius:12px; border:1px solid #d1d5db; font-size:14px;
+}
+.field input:focus{ outline:none; border-color:#2563eb; box-shadow:0 0 0 4px rgba(37,99,235,0.12); }
+.span-3{ grid-column:span 3; }
+button{ padding:15px; border:none; border-radius:14px; background:#0f172a; color:#fff; font-size:15px; font-weight:600; cursor:pointer; }
+button.secondary{ background:#2563eb; }
+.note{ margin-top:18px; padding:14px; border-radius:14px; background:#fffbeb; border:1px solid #fde68a; color:#92400e; font-size:14px; }
+.result{ margin-top:30px; padding:22px; border-radius:20px; border:1px solid #e5e7eb; background:#f9fafb; display:flex; justify-content:space-between; align-items:center; }
+.result-icon{ width:50px; height:50px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:700; }
+.safe{ background:#dcfce7; color:#166534; }
+.unsafe{ background:#fee2e2; color:#991b1b; }
+.icon-safe{ background:#22c55e; color:#fff; }
+.icon-unsafe{ background:#ef4444; color:#fff; }
+.badge{ padding:10px 22px; border-radius:999px; font-weight:700; }
+@media(max-width:900px){ form{ grid-template-columns:1fr; } .span-3{ grid-column:span 1; } }
+
+/* ✅ ADDED (ONLY) - PANIC BUTTON STYLE */
+.panic-btn{
+  position:fixed;
+  bottom:24px;
+  right:24px;
+  background:#dc2626;
+  color:#fff;
+  padding:16px 22px;
+  border-radius:999px;
+  font-size:16px;
+  font-weight:700;
+  box-shadow:0 15px 40px rgba(220,38,38,0.45);
+  cursor:pointer;
+  z-index:9999;
+}
+.panic-btn:hover{ background:#b91c1c; }
+</style>
+</head>
+
+<body>
+<div class="app">
+  <div class="header">
+    <h1>Women Safety Prediction</h1>
+    <p>Option 1: Area | Option 2: Location | Option 3: Manual</p>
+  </div>
+
+  <div class="content">
+    <div class="section-title">Auto-Fill + Predict</div>
+
+    <form method="POST">
+
+      <!-- Option 1: Search Area -->
+      <div class="field span-3">
+        <label>Search Area (Auto Fetch from Excel)</label>
+        <input
+          name="area"
+          id="areaInput"
+          list="areasList"
+          placeholder="Type area name (e.g., Charminar, Kukatpally...)"
+          value="{{ form_values.area }}"
+          oninput="debouncedFetchByArea()"
+        />
+        <datalist id="areasList">
+          {% for a in areas %}
+            <option value="{{ a }}"></option>
+          {% endfor %}
+        </datalist>
+      </div>
+
+      <!-- Option 2: Location -->
+      <div class="field">
+        <label>Latitude (Auto Fetch Nearest)</label>
+        <input name="latitude" id="latitude" value="{{ form_values.latitude }}" placeholder="17.3616 or 17.3616° N">
+      </div>
+
+      <div class="field">
+        <label>Longitude (Auto Fetch Nearest)</label>
+        <input name="longitude" id="longitude" value="{{ form_values.longitude }}" placeholder="78.4747 or 78.4747° E">
+      </div>
+
+      <div class="field">
+        <label>Live Location</label>
+        <button type="button" class="secondary" onclick="getLocationAndFetch()">Use My Location</button>
+      </div>
+
+      <div class="span-3">
+        <div id="statusBox" class="note" style="display:none;"></div>
+      </div>
+
+      <!-- Option 3: Manual / Auto-filled fields (EXACT NAMES) -->
+      <div class="field">
+        <label>Police Stations</label>
+        <input name="num_police_stations" id="num_police_stations" required value="{{ form_values['num_police_stations'] }}">
+      </div>
+
+      <div class="field">
+        <label>Hospitals</label>
+        <input name="num_hospitals" id="num_hospitals" required value="{{ form_values['num_hospitals'] }}">
+      </div>
+
+      <div class="field">
+        <label>Street Light Density</label>
+        <input name="street_light_density" id="street_light_density" required value="{{ form_values['street_light_density'] }}">
+      </div>
+
+      <div class="field">
+        <label>CCTV Count</label>
+        <input name="cctv_count" id="cctv_count" required value="{{ form_values['cctv_count'] }}">
+      </div>
+
+      <div class="field">
+        <label>Public Transport Availability</label>
+        <input name="public_transport_availability" id="public_transport_availability" required value="{{ form_values['public_transport_availability'] }}">
+      </div>
+
+      <div class="field">
+        <label>Crime Rate</label>
+        <input name="crime_rate" id="crime_rate" required value="{{ form_values['crime_rate'] }}">
+      </div>
+
+      <div class="field">
+        <label>Women Harassment Reports</label>
+        <input name="women_harassment_reports" id="women_harassment_reports" required value="{{ form_values['women_harassment_reports'] }}">
+      </div>
+
+      <div class="field">
+        <label>Poulation Density (as per model)</label>
+        <input name="poulation_density" id="poulation_density" required value="{{ form_values['poulation_density'] }}">
+      </div>
+
+      <div class="field span-3">
+        <label>Commercial Area (km²) (as per model)</label>
+        <input name="commercial_area(km^2)" id="commercial_area_km2" required value="{{ form_values['commercial_area(km^2)'] }}">
+      </div>
+
+      <div class="span-3">
+        <button type="submit">Predict Safety</button>
+      </div>
+
+    </form>
+
+    {% if message %}
+      <div class="note">{{ message }}</div>
+    {% endif %}
+
+    {% if prediction is not none %}
+      <div class="result">
+        <div style="display:flex;gap:16px;align-items:center;">
+          {% if prediction == 1 %}
+            <div class="result-icon icon-unsafe">!</div>
+          {% else %}
+            <div class="result-icon icon-safe">✓</div>
+          {% endif %}
+          <div>
+            <strong>Safety Status</strong><br>
+            <span style="font-size:14px;color:#64748b;">Based on the 9 model inputs</span>
+          </div>
+        </div>
+
+        {% if prediction == 1 %}
+          <div class="badge unsafe">UNSAFE</div>
+        {% else %}
+          <div class="badge safe">SAFE</div>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ✅ ADDED (ONLY) - PANIC BUTTON (does not affect your form/logic) -->
+<button type="button" class="panic-btn" onclick="sendPanicAlert()">🚨 PANIC</button>
+
+<script>
+function showStatus(msg){
+  const box = document.getElementById("statusBox");
+  box.style.display = "block";
+  box.innerHTML = msg;
+}
+
+function fillInputs(d){
+  document.getElementById("num_police_stations").value = d["num_police_stations"] ?? "";
+  document.getElementById("num_hospitals").value = d["num_hospitals"] ?? "";
+  document.getElementById("street_light_density").value = d["street_light_density"] ?? "";
+  document.getElementById("cctv_count").value = d["cctv_count"] ?? "";
+  document.getElementById("public_transport_availability").value = d["public_transport_availability"] ?? "";
+  document.getElementById("crime_rate").value = d["crime_rate"] ?? "";
+  document.getElementById("women_harassment_reports").value = d["women_harassment_reports"] ?? "";
+  document.getElementById("poulation_density").value = d["poulation_density"] ?? "";
+  document.getElementById("commercial_area_km2").value = d["commercial_area(km^2)"] ?? "";
+}
+
+async function fetchByArea(area){
+  if(!area){
+    showStatus("Type/select an Area OR use live location OR enter values manually.");
+    return;
+  }
+  try{
+    const res = await fetch(`/api/area?area=${encodeURIComponent(area)}`);
+    const json = await res.json();
+    if(!json.ok){
+      showStatus("❌ Input data not available for this area. Please enter manually.");
+      return;
+    }
+    fillInputs(json.data);
+    showStatus(`✅ Auto-filled from Excel: <b>${json.data.Area}</b>. Now click <b>Predict Safety</b>.`);
+  }catch(e){
+    showStatus("⚠️ Error fetching area data.");
+  }
+}
+
+async function fetchByLatLon(){
+  const lat = document.getElementById("latitude").value.trim();
+  const lon = document.getElementById("longitude").value.trim();
+  if(!lat || !lon){
+    showStatus("Enter Latitude & Longitude OR use live location OR select an Area.");
+    return;
+  }
+  try{
+    const res = await fetch(`/api/nearest?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
+    const json = await res.json();
+    if(!json.ok){
+      showStatus("❌ No dataset point found within 500m. Please enter manually.");
+      return;
+    }
+    fillInputs(json.data);
+    showStatus(`📍 Nearest: <b>${json.data.Area}</b> (${json.distance_m} meters). Now click <b>Predict Safety</b>.`);
+  }catch(e){
+    showStatus("⚠️ Error fetching nearest location data.");
+  }
+}
+
+function getLocationAndFetch(){
+  if(!navigator.geolocation){
+    showStatus("Geolocation not supported by your browser.");
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      document.getElementById("latitude").value = pos.coords.latitude;
+      document.getElementById("longitude").value = pos.coords.longitude;
+      fetchByLatLon();
+    },
+    (err) => showStatus("Unable to fetch location: " + err.message),
+    {enableHighAccuracy:true, timeout:10000}
+  );
+}
+
+let t=null;
+function debouncedFetchByArea(){
+  clearTimeout(t);
+  t=setTimeout(()=>fetchByArea(document.getElementById("areaInput").value.trim()), 400);
+}
+
+document.getElementById("latitude").addEventListener("blur", fetchByLatLon);
+document.getElementById("longitude").addEventListener("blur", fetchByLatLon);
+
+/* ✅ ADDED (ONLY) - PANIC ALERT FUNCTION */
+function sendPanicAlert(){
+  const msg = "I am in danger. Please help immediately!";
+
+  // If GPS supported -> send accurate coordinates
+  if(navigator.geolocation){
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        fetch("/api/panic", {
+          method: "POST",
+          headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            message: msg
+          })
+        })
+        .then(r => r.json())
+        .then(d => alert(d.message || "Panic alert sent"))
+        .catch(() => alert("Server error while sending panic alert"));
+      },
+      // If GPS denied -> call backend without coords (backend will try IP fallback)
+      () => {
+        fetch("/api/panic", {
+          method: "POST",
+          headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({ message: msg })
+        })
+        .then(r => r.json())
+        .then(d => alert(d.message || "Panic alert sent"))
+        .catch(() => alert("Server error while sending panic alert"));
+      },
+      {enableHighAccuracy:true, timeout:10000}
+    );
+  } else {
+    // No GPS -> backend fallback
+    fetch("/api/panic", {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({ message: msg })
+    })
+    .then(r => r.json())
+    .then(d => alert(d.message || "Panic alert sent"))
+    .catch(() => alert("Server error while sending panic alert"));
+  }
+}
+</script>
+
+</body>
+</html>
